@@ -32,7 +32,17 @@ vec3 lightPos(0.0f, -2.5f, 0.0f);
 float a = 9.0f;
 float b = 5.0f;
 
+bool accelerateForSolar = false;
+bool accelerateForLunar = false;
 
+bool g_was_pressed = false;
+bool h_was_pressed = false;
+bool j_was_pressed = false;
+
+int checkEclipse(const glm::vec3& sunPos, const glm::vec3& earthPos, const glm::vec3& moonPos);
+void accelerateForSolarEclipse();
+void accelerateForLunarEclipse();
+void resumeNormalMotion();
 void processInput(GLFWwindow* window);
 void mouse_callback(GLFWwindow* window, double xposIn, double yposIn);
 void framebuffer_size_callback(GLFWwindow* window, int width, int height);
@@ -150,12 +160,33 @@ int main()
 		float z = b * sin(angle);
 
 		glm::vec3 sunPos(0.0f, 0.0f, 0.0f);
-		glm::vec3 earthPos(x, 0.0f, z);
+		glm::vec3 earthPos(x, 0.0f, z); 
 		glm::vec3 moonPos = earthPos + glm::vec3(
 			2.0f * cos(time * 2.0f),
 			0.0f,
 			2.0f * sin(time * 2.0f)
 		);
+
+		if (!isPaused && (accelerateForSolar || accelerateForLunar))
+		{
+			int ev = checkEclipse(sunPos, earthPos, moonPos);
+
+			if (ev == 1 && accelerateForSolar)
+			{
+				cout << "Solar eclipse found.\n";
+				isPaused = true;
+				timeScale = 0;
+				accelerateForSolar = false;
+			}
+
+			if (ev == -1 && accelerateForLunar)
+			{
+				cout << "Lunar eclipse found.\n";
+				isPaused = true;
+				timeScale = 0;
+				accelerateForLunar = false;
+			}
+		}
 
 
 		earthModel = translate(earthModel, vec3(x, 0.0f, z));
@@ -199,6 +230,20 @@ void processInput(GLFWwindow* window)
 	if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS)
 		camera.ProcessKeyboard(RIGHT, deltaTime);
 
+	int g = glfwGetKey(window, GLFW_KEY_G);
+	if (g == GLFW_PRESS && !g_was_pressed)
+		accelerateForSolarEclipse();
+	g_was_pressed = (g == GLFW_PRESS);
+
+	int h = glfwGetKey(window, GLFW_KEY_H);
+	if (h == GLFW_PRESS && !h_was_pressed)
+		accelerateForLunarEclipse();
+	h_was_pressed = (h == GLFW_PRESS);
+
+	int j = glfwGetKey(window, GLFW_KEY_J);
+	if (j == GLFW_PRESS && !j_was_pressed)
+		resumeNormalMotion();
+	j_was_pressed = (j == GLFW_PRESS);
 }
 
 
@@ -215,7 +260,7 @@ void mouse_callback(GLFWwindow* window, double xposIn, double yposIn)
 	}
 
 	float xoffset = xpos - lastX;
-	float yoffset = lastY - ypos;
+	float yoffset = lastY - ypos; // reversed since y-coordinates go from bottom to top
 
 	lastX = xpos;
 	lastY = ypos;
@@ -226,4 +271,50 @@ void mouse_callback(GLFWwindow* window, double xposIn, double yposIn)
 void framebuffer_size_callback(GLFWwindow* window, int width, int height)
 {
 	glViewport(0, 0, width, height);
+}
+
+int checkEclipse(const vec3& sunPos, const vec3& earthPos, const glm::vec3& moonPos)
+{
+	vec3 se = earthPos - sunPos;
+	vec3 sm = moonPos - sunPos;
+
+	float dse = length(se);
+	float dsm = length(sm);
+
+	if (dse == 0 || dsm == 0) return 0;
+
+	float crossMag = length(cross(normalize(se), normalize(sm)));
+	const float EPS = 0.02f;
+
+
+	if (crossMag > EPS) return 0;
+
+	if (dsm < dse)  return 1;   // Solar eclipse
+	if (dse < dsm)  return -1;  // Lunar eclipse
+
+	return 0;
+}
+
+void accelerateForSolarEclipse() {
+	accelerateForSolar = true;
+	accelerateForLunar = false;
+	timeScale = 6.0f;
+	isPaused = false;
+	cout << "Searching for solar eclipse...\n";
+}
+
+void accelerateForLunarEclipse() {
+	accelerateForLunar = true;
+	accelerateForSolar = false;
+	timeScale = 6.0f;
+	isPaused = false;
+	cout << "Searching for lunar eclipse...\n";
+}
+
+void resumeNormalMotion() {
+	accelerateForSolar = false;
+	accelerateForLunar = false;
+	timeScale = 1.0f;
+	isPaused = false;
+	cout << "Simulation resumed.\n";
 }
